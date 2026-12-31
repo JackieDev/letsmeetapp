@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import Link from "next/link";
 import { ClerkProvider } from "@clerk/nextjs";
-import { dark } from "@clerk/themes";
+import { dark } from "@clerk/ui/themes";
 import { SiteHeader } from "@/components/SiteHeader";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { InstallPrompt } from "@/components/InstallPrompt";
@@ -45,19 +45,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider
-      signInUrl="/"
-      signUpUrl="/signed-up"
-      signInForceRedirectUrl="/"
-      signUpForceRedirectUrl="/signed-up"
-      signInFallbackRedirectUrl="/"
-      signUpFallbackRedirectUrl="/signed-up"
-      appearance={{
-        baseTheme: dark,
-      }}
-    >
-      <html lang="en" className="dark">
-        <body className={`${poppins.variable} flex min-h-screen flex-col antialiased`}>
+    <html lang="en" className="dark">
+      <body className={`${poppins.variable} flex min-h-screen flex-col antialiased`}>
+        <ClerkProvider
+          signInUrl="/"
+          signUpUrl="/signed-up"
+          signInForceRedirectUrl="/"
+          signUpForceRedirectUrl="/signed-up"
+          signInFallbackRedirectUrl="/"
+          signUpFallbackRedirectUrl="/signed-up"
+          appearance={{
+            theme: dark,
+          }}
+        >
           <ServiceWorkerRegistrar />
           <InstallPrompt />
           <SiteHeader />
@@ -96,8 +96,8 @@ export default function RootLayout({
               </Link>
             </p>
           </footer>
-        </body>
-      </html>
-    </ClerkProvider>
+        </ClerkProvider>
+      </body>
+    </html>
   );
 }

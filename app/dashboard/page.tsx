@@ -1,4 +1,4 @@
-import { SignedIn, SignedOut } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
@@ -164,7 +164,7 @@ export default async function DashboardPage({
 
   return (
     <div className="container mx-auto max-w-screen-2xl flex flex-col items-center px-4 py-8">
-      <SignedIn>
+      <Show when="signed-in">
         <div className="flex w-full max-w-2xl flex-col gap-6">
           <div>
             <h1 className="text-4xl font-semibold tracking-tight">Dashboard</h1>
@@ -419,8 +419,8 @@ export default async function DashboardPage({
             ) : null}
           </Tabs>
         </div>
-      </SignedIn>
-      <SignedOut>
+      </Show>
+      <Show when="signed-out">
         <div className="flex min-h-[50vh] flex-col items-center justify-center gap-6 text-center">
           <h1 className="text-3xl font-semibold">Dashboard</h1>
           <p className="text-muted-foreground max-w-sm">
@@ -433,7 +433,7 @@ export default async function DashboardPage({
             Back to home
           </Link>
         </div>
-      </SignedOut>
+      </Show>
     </div>
   );
 }

@@ -75,9 +75,9 @@ await db.update(groupsTable).set(updates).where(eq(groupsTable.id, groupId));
 - Users can view events if they are members of the hosting group
 - Only group organizers and owners can create/edit events
 
-## Middleware
+## Proxy
 
-The [middleware.ts](mdc:middleware.ts) file should be configured to protect routes using Clerk's middleware.
+The [proxy.ts](mdc:proxy.ts) file should be configured to attach Clerk authentication to requests.
 
 ## Important Reminders
 

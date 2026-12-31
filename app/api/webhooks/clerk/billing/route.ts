@@ -1,5 +1,5 @@
-import { verifyWebhook } from "@clerk/backend/webhooks";
-import { NextResponse } from "next/server";
+import { verifyWebhook } from "@clerk/nextjs/webhooks";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateMemberBillingStatus } from "@/db/queries/billing";
 import { getMemberByUserId } from "@/db/queries/members";
 import {
@@ -29,7 +29,7 @@ function extractFirstAvailable(...values: Array<unknown>): string | null {
   return null;
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   // If billing isn't configured, just acknowledge webhooks.
   if (!isBillingPlanConfigured()) {
     return NextResponse.json({ received: true, ignored: true });

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { SignOutButton, SignedIn } from "@clerk/nextjs";
+import { SignOutButton, Show } from "@clerk/nextjs";
 import { ReportIssueButton } from "@/components/ReportIssueButton";
 import { buttonVariants } from "@/components/ui/button";
 import { LetsMeetMenu } from "@/app/LetsMeetMenu";
@@ -18,13 +18,13 @@ export function SiteHeader() {
         </div>
         <nav className="ml-auto flex items-center gap-4 pr-4">
           <ReportIssueButton />
-          <SignedIn>
+          <Show when="signed-in">
             <SignOutButton signOutOptions={{ redirectUrl: isHomePage ? "/" : undefined }}>
               <button className={buttonVariants({ variant: "outline", size: "sm" })}>
                 Sign Out
               </button>
             </SignOutButton>
-          </SignedIn>
+          </Show>
         </nav>
       </div>
     </header>
