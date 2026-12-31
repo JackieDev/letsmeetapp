@@ -11,11 +11,71 @@ import {
   messagesTable,
   notificationsTable,
 } from "@/db/schema";
+import { addDays, getPausedDaysBetween, getTrialEndsAt } from "@/lib/free-trial";
 
 export async function setMemberAccountPaused(userId: string, paused: boolean) {
   await db
     .update(membersTable)
     .set({ accountPausedAt: paused ? new Date() : null })
+    .where(eq(membersTable.userId, userId));
+}
+
+/**
+ * Resume a paused member account and add the number of paused days onto the
+ * end of their current paid subscription period or 6-month free trial.
+ */
+export async function resumeMemberAccount(userId: string, now = new Date()) {
+  const [member] = await db
+    .select()
+    .from(membersTable)
+    .where(eq(membersTable.userId, userId));
+
+  if (!member || !member.accountPausedAt) {
+    await db
+      .update(membersTable)
+      .set({ accountPausedAt: null })
+      .where(eq(membersTable.userId, userId));
+    return;
+  }
+
+  const pausedAt = new Date(member.accountPausedAt);
+  const pausedDays = getPausedDaysBetween(pausedAt, now);
+
+  const updates: {
+    accountPausedAt: null;
+    trialPausedDays?: number;
+    billingPeriodEnd?: Date;
+    isPaidSubscriber?: boolean;
+  } = {
+    accountPausedAt: null,
+  };
+
+  if (pausedDays > 0) {
+    const existingBillingPeriodEnd = member.billingPeriodEnd
+      ? new Date(member.billingPeriodEnd)
+      : null;
+
+    if (existingBillingPeriodEnd && existingBillingPeriodEnd > pausedAt) {
+      const extendedPeriodEnd = addDays(existingBillingPeriodEnd, pausedDays);
+      updates.billingPeriodEnd = extendedPeriodEnd;
+      if (extendedPeriodEnd > now) {
+        updates.isPaidSubscriber = true;
+      }
+    } else if (member.signedUpAt) {
+      const existingTrialPausedDays = member.trialPausedDays ?? 0;
+      const currentTrialEndsAt = getTrialEndsAt(
+        new Date(member.signedUpAt),
+        existingTrialPausedDays
+      );
+      if (pausedAt < currentTrialEndsAt) {
+        updates.trialPausedDays = existingTrialPausedDays + pausedDays;
+      }
+    }
+  }
+
+  await db
+    .update(membersTable)
+    .set(updates)
     .where(eq(membersTable.userId, userId));
 }
 

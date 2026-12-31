@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   deleteMemberAccountData,
+  resumeMemberAccount,
   setMemberAccountCanceled,
   setMemberAccountPaused,
 } from "@/db/queries/account";
@@ -68,7 +69,7 @@ export async function resumeAccount(): Promise<AccountActionResult> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "You must be signed in." };
 
-  await setMemberAccountPaused(userId, false);
+  await resumeMemberAccount(userId);
   revalidateAccountPaths();
   return { ok: true };
 }

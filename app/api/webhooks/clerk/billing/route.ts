@@ -1,6 +1,7 @@
 import { verifyWebhook } from "@clerk/backend/webhooks";
 import { NextResponse } from "next/server";
 import { updateMemberBillingStatus } from "@/db/queries/billing";
+import { getMemberByUserId } from "@/db/queries/members";
 import {
   CLERK_BILLING_PLAN_ID,
   CLERK_BILLING_PLAN_SLUG,
@@ -155,13 +156,35 @@ export async function POST(request: Request) {
   // Ensure we have a target row, then update subscription state.
   await provisionMemberFromClerk(payerId);
 
+  // Preserve an extended paid period (from paused days) if Clerk's original period ended first.
+  const existingMember = await getMemberByUserId(payerId);
+  const existingPeriodEnd = existingMember?.billingPeriodEnd
+    ? new Date(existingMember.billingPeriodEnd)
+    : null;
+  let effectivePeriodEnd = billingPeriodEnd;
+  let effectiveIsPaidSubscriber = nextIsPaidSubscriber;
+
+  if (
+    existingPeriodEnd &&
+    (!effectivePeriodEnd || existingPeriodEnd > effectivePeriodEnd) &&
+    (existingPeriodEnd > now || existingMember?.accountPausedAt != null)
+  ) {
+    effectivePeriodEnd = existingPeriodEnd;
+    if (
+      (eventType === "subscriptionItem.ended" || eventType === "subscriptionItem.canceled") &&
+      existingPeriodEnd > now
+    ) {
+      effectiveIsPaidSubscriber = true;
+    }
+  }
+
   await updateMemberBillingStatus({
     userId: payerId,
-    isPaidSubscriber: nextIsPaidSubscriber,
+    isPaidSubscriber: effectiveIsPaidSubscriber,
     billingSubscriptionId,
     billingPlanId: planId ?? null,
     billingStatus: nextBillingStatus,
-    billingPeriodEnd,
+    billingPeriodEnd: effectivePeriodEnd,
     // billingCustomerId: optional (depends on webhook payload)
   });
 

@@ -50,8 +50,9 @@ export async function getMemberAccessStatus(userId: string): Promise<MemberAcces
   }
 
   const signedUpAt = await resolveSignedUpAt(member, userId);
-  const trialEndsAt = getTrialEndsAt(signedUpAt);
-  const isInFreeTrial = isWithinFreeTrial(signedUpAt);
+  const trialPausedDays = member.trialPausedDays ?? 0;
+  const trialEndsAt = getTrialEndsAt(signedUpAt, trialPausedDays);
+  const isInFreeTrial = isWithinFreeTrial(signedUpAt, new Date(), trialPausedDays);
   const isPaidSubscriber = member.isPaidSubscriber;
   const isPaused = member.accountPausedAt != null;
   const isCanceled = member.accountCanceledAt != null;
