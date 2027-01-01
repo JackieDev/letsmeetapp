@@ -17,6 +17,12 @@ frontend:
       commands:
         - echo "Now running the build phase for the frontend"
         - node scripts/write-production-env.js
+        - |
+          if [ -n "$AWS_APP_ID" ] && [ -n "$AWS_BRANCH" ]; then
+            echo "Amplify identity available for runtime SSM: app=$AWS_APP_ID branch=$AWS_BRANCH"
+          else
+            echo "Warning: AWS_APP_ID or AWS_BRANCH missing; runtime SSM lookup will be skipped"
+          fi
         - npm run build
         - |
           if [ -f .env.production ] && [ -d .next/standalone ]; then

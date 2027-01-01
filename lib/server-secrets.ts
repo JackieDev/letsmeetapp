@@ -94,13 +94,34 @@ function loadProductionEnvFile(): string | null {
   return null;
 }
 
+function resolveAmplifyAppIdentity(): { appId: string; branch: string } | null {
+  const appId = process.env.AWS_APP_ID?.trim();
+  const branch = process.env.AWS_BRANCH?.trim();
+  if (appId && branch) {
+    return { appId, branch };
+  }
+
+  // arn:aws:amplify:region:account:apps/{appId}/branches/{branch}
+  const arn = process.env.AWS_BRANCH_ARN?.trim();
+  const match = arn?.match(/:apps\/([^/]+)\/branches\/(.+)$/);
+  if (!match) return null;
+
+  return {
+    appId: match[1],
+    branch: decodeURIComponent(match[2]),
+  };
+}
+
 async function loadAmplifySsmSecretsIntoEnv(): Promise<void> {
-  const appId = process.env.AWS_APP_ID;
-  const branch = process.env.AWS_BRANCH;
-  if (!appId || !branch) {
+  const identity = resolveAmplifyAppIdentity();
+  if (!identity) {
     console.log("[runtime-secrets] Amplify SSM skipped: AWS_APP_ID or AWS_BRANCH missing");
     return;
   }
+
+  const { appId, branch } = identity;
+  process.env.AWS_APP_ID ??= appId;
+  process.env.AWS_BRANCH ??= branch;
 
   const client = new SSMClient({ region: process.env.AWS_REGION });
   const basePaths = [`/amplify/${appId}/${branch}`, `/amplify/shared/${appId}`];
@@ -174,7 +195,7 @@ async function loadAwsSecretsManagerIntoEnv(): Promise<void> {
  * Amplify Hosting secrets are available during build via `process.env.secrets`, but
  * SSR server actions need them again when handling requests. This loader tries, in order:
  * 1. Existing process env
- * 2. `.env.production` written during build
+ * 2. `.env.production` written during build (includes AWS_APP_ID / AWS_BRANCH)
  * 3. Amplify SSM parameters (`/amplify/{appId}/{branch}/{KEY}`)
  * 4. AWS Secrets Manager JSON (`AWS_SECRETS_ID`)
  */

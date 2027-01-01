@@ -156,6 +156,23 @@ const lines = Object.entries(resolved).map(
   ([key, value]) => `${key}=${JSON.stringify(value)}`
 );
 
+// Amplify injects these only in the build container. Persist them so SSR can
+// look up /amplify/{appId}/{branch}/{KEY} in Parameter Store at runtime.
+const amplifyRuntimeKeys = ["AWS_APP_ID", "AWS_BRANCH", "AWS_BRANCH_ARN"];
+const persistedAmplifyKeys = [];
+for (const key of amplifyRuntimeKeys) {
+  const value = process.env[key];
+  if (typeof value === "string" && value.length > 0) {
+    lines.push(`${key}=${JSON.stringify(value)}`);
+    persistedAmplifyKeys.push(key);
+  }
+}
+console.log(
+  persistedAmplifyKeys.length > 0
+    ? `Persisted Amplify runtime identity: ${persistedAmplifyKeys.join(", ")}`
+    : "Amplify runtime identity missing: AWS_APP_ID / AWS_BRANCH were not set on the build"
+);
+
 lines.push(
   "NEXT_PUBLIC_CLERK_BILLING_PLAN_PERIOD=annual",
   "AWS_REGION=eu-west-2",
