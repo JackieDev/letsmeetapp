@@ -1,11 +1,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import {
   GetSecretValueCommand,
   SecretsManagerClient,
 } from "@aws-sdk/client-secrets-manager";
 import { config as loadDotenv } from "dotenv";
+import {
+  isSecretKeyName,
+  loadAmplifySsmSecrets,
+} from "@/lib/amplify-ssm";
 
 /**
  * Keys merged from runtime secret loaders into `process.env`.
@@ -21,21 +24,21 @@ const SECRET_ENV_KEYS = [
   "NEXT_PUBLIC_CLERK_BILLING_PLAN_PERIOD",
   "CLERK_WEBHOOK_SIGNING_SECRET",
   "CRON_SECRET",
+  "DB_DIAGNOSTIC_SECRET",
 ] as const;
 
-type SecretKey = (typeof SECRET_ENV_KEYS)[number];
 type SecretSource = "startup-env" | "env-file" | "amplify-ssm" | "aws-secrets-manager";
 
 let databaseUrlSource: "build" | "aws-secrets-manager" = "build";
-const secretSources: Partial<Record<SecretKey, SecretSource>> = {};
+const secretSources: Partial<Record<string, SecretSource>> = {};
 
-function noteStartupEnv(key: SecretKey) {
+function noteStartupEnv(key: string) {
   if (!secretSources[key] && process.env[key]?.trim()) {
     secretSources[key] = "startup-env";
   }
 }
 
-function setEnvFromSource(key: SecretKey, value: string, source: SecretSource) {
+function setEnvFromSource(key: string, value: string, source: SecretSource) {
   if (!value.trim()) return;
   if (process.env[key]?.trim()) return;
   process.env[key] = value;
@@ -50,7 +53,7 @@ export function getDatabaseUrlSource(): "build" | "aws-secrets-manager" {
   return databaseUrlSource;
 }
 
-export function getRuntimeSecretSources(): Partial<Record<SecretKey, SecretSource>> {
+export function getRuntimeSecretSources(): Partial<Record<string, SecretSource>> {
   return { ...secretSources };
 }
 
@@ -123,30 +126,24 @@ async function loadAmplifySsmSecretsIntoEnv(): Promise<void> {
   process.env.AWS_APP_ID ??= appId;
   process.env.AWS_BRANCH ??= branch;
 
-  const client = new SSMClient({ region: process.env.AWS_REGION });
-  const basePaths = [`/amplify/${appId}/${branch}`, `/amplify/shared/${appId}`];
+  const secrets = await loadAmplifySsmSecrets({
+    appId,
+    branch,
+    region: process.env.AWS_REGION,
+  });
 
-  for (const key of SECRET_ENV_KEYS) {
-    if (process.env[key]?.trim()) continue;
+  const loadedKeys: string[] = [];
+  for (const [key, secret] of Object.entries(secrets)) {
+    if (!isSecretKeyName(key) || process.env[key]?.trim()) continue;
+    setEnvFromSource(key, secret.value, "amplify-ssm");
+    loadedKeys.push(key);
+    console.log(`[runtime-secrets] Loaded ${key} from ${secret.name}`);
+  }
 
-    for (const basePath of basePaths) {
-      try {
-        const response = await client.send(
-          new GetParameterCommand({
-            Name: `${basePath}/${key}`,
-            WithDecryption: true,
-          })
-        );
-        const value = response.Parameter?.Value?.trim();
-        if (value) {
-          setEnvFromSource(key, value, "amplify-ssm");
-          console.log(`[runtime-secrets] Loaded ${key} from ${basePath}/${key}`);
-          break;
-        }
-      } catch {
-        // Parameter not found or access denied for this path.
-      }
-    }
+  if (loadedKeys.length === 0) {
+    console.log(
+      `[runtime-secrets] Amplify SSM found no additional secrets for branch ${branch}`
+    );
   }
 }
 
@@ -181,8 +178,8 @@ async function loadAwsSecretsManagerIntoEnv(): Promise<void> {
   }
 
   const record = parsed as Record<string, unknown>;
-  for (const key of SECRET_ENV_KEYS) {
-    const value = record[key];
+  for (const [key, value] of Object.entries(record)) {
+    if (!isSecretKeyName(key)) continue;
     if (typeof value === "string" && value.length > 0) {
       setEnvFromSource(key, value, "aws-secrets-manager");
     }
@@ -196,7 +193,7 @@ async function loadAwsSecretsManagerIntoEnv(): Promise<void> {
  * SSR server actions need them again when handling requests. This loader tries, in order:
  * 1. Existing process env
  * 2. `.env.production` written during build (includes AWS_APP_ID / AWS_BRANCH)
- * 3. Amplify SSM parameters (`/amplify/{appId}/{branch}/{KEY}`)
+ * 3. Amplify SSM parameters for this branch, then All branches if a key is missing
  * 4. AWS Secrets Manager JSON (`AWS_SECRETS_ID`)
  */
 export async function loadRuntimeSecretsIntoEnv(): Promise<void> {
