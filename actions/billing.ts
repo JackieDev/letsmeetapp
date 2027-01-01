@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { provisionMemberFromClerk } from "@/lib/provision-member";
+import { logServerError } from "@/lib/query-error";
 import { syncMemberBillingForUser, type SyncMemberBillingResult } from "@/lib/sync-member-billing";
 
 const syncMemberAfterPaymentSchema = z.object({
@@ -29,8 +30,8 @@ export async function provisionMemberAfterBillingSetup(): Promise<ProvisionMembe
     revalidatePath("/billing");
     return { ok: true, userId };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to provision member";
-    return { ok: false, error: message };
+    logServerError("provisionMemberAfterBillingSetup", error);
+    return { ok: false, error: "Could not update your billing account." };
   }
 }
 

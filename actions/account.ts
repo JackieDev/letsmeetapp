@@ -5,14 +5,20 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   deleteMemberAccountData,
+  pauseMemberAccount,
   resumeMemberAccount,
   setMemberAccountCanceled,
-  setMemberAccountPaused,
 } from "@/db/queries/account";
 import { updateMemberBillingStatus } from "@/db/queries/billing";
-import { getMemberByUserId } from "@/db/queries/members";
+import {
+  getMemberByEmail,
+  getMemberByUserId,
+  reassignMemberUserId,
+} from "@/db/queries/members";
 import { cancelUserSubscription } from "@/lib/cancel-user-subscription";
+import { getClerkUserDetails } from "@/lib/clerk-user";
 import { provisionMemberFromClerk } from "@/lib/provision-member";
+import { logServerError } from "@/lib/query-error";
 
 export type AccountActionResult = { ok: true } | { ok: false; error: string };
 
@@ -46,32 +52,70 @@ async function applySubscriptionCancel(
   return { ok: true };
 }
 
+/** Find the existing members row for this Clerk user. Does not insert. */
+async function getExistingMemberForAccountAction(userId: string) {
+  const member = await getMemberByUserId(userId);
+  if (member) return member;
+
+  const { email } = await getClerkUserDetails(userId);
+  if (!email) return null;
+
+  const byEmail = await getMemberByEmail(email);
+  if (!byEmail) return null;
+
+  if (byEmail.userId !== userId) {
+    await reassignMemberUserId(byEmail.userId, userId);
+  }
+
+  return getMemberByUserId(userId);
+}
+
 export async function pauseAccount(): Promise<AccountActionResult> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "You must be signed in." };
 
   try {
-    await provisionMemberFromClerk(userId);
+    const member = await getExistingMemberForAccountAction(userId);
+    if (!member) {
+      return { ok: false, error: "Could not find your account." };
+    }
+
+    const canceled = await applySubscriptionCancel(userId, false);
+    if (!canceled.ok) {
+      logServerError("pauseAccount", canceled.error);
+      return { ok: false, error: "Could not pause your account." };
+    }
+
+    const paused = await pauseMemberAccount(userId);
+    if (!paused) {
+      return { ok: false, error: "Could not find your account." };
+    }
+
+    revalidateAccountPaths();
+    return { ok: true };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not load your account.";
-    return { ok: false, error: message };
+    logServerError("pauseAccount", error);
+    return { ok: false, error: "Could not pause your account." };
   }
-
-  const canceled = await applySubscriptionCancel(userId, false);
-  if (!canceled.ok) return canceled;
-
-  await setMemberAccountPaused(userId, true);
-  revalidateAccountPaths();
-  return { ok: true };
 }
 
 export async function resumeAccount(): Promise<AccountActionResult> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "You must be signed in." };
 
-  await resumeMemberAccount(userId);
-  revalidateAccountPaths();
-  return { ok: true };
+  try {
+    const member = await getExistingMemberForAccountAction(userId);
+    if (!member) {
+      return { ok: false, error: "Could not find your account." };
+    }
+
+    await resumeMemberAccount(userId);
+    revalidateAccountPaths();
+    return { ok: true };
+  } catch (error) {
+    logServerError("resumeAccount", error);
+    return { ok: false, error: "Could not resume your account." };
+  }
 }
 
 export async function cancelAccount(): Promise<AccountActionResult> {
@@ -80,17 +124,20 @@ export async function cancelAccount(): Promise<AccountActionResult> {
 
   try {
     await provisionMemberFromClerk(userId);
+
+    const canceled = await applySubscriptionCancel(userId, false);
+    if (!canceled.ok) {
+      logServerError("cancelAccount", canceled.error);
+      return { ok: false, error: "Could not cancel your account." };
+    }
+
+    await setMemberAccountCanceled(userId);
+    revalidateAccountPaths();
+    return { ok: true };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not load your account.";
-    return { ok: false, error: message };
+    logServerError("cancelAccount", error);
+    return { ok: false, error: "Could not cancel your account." };
   }
-
-  const canceled = await applySubscriptionCancel(userId, false);
-  if (!canceled.ok) return canceled;
-
-  await setMemberAccountCanceled(userId);
-  revalidateAccountPaths();
-  return { ok: true };
 }
 
 const deleteAccountSchema = z.object({

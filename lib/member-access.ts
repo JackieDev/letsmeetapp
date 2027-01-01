@@ -54,7 +54,7 @@ export async function getMemberAccessStatus(userId: string): Promise<MemberAcces
   const trialEndsAt = getTrialEndsAt(signedUpAt, trialPausedDays);
   const isInFreeTrial = isWithinFreeTrial(signedUpAt, new Date(), trialPausedDays);
   const isPaidSubscriber = member.isPaidSubscriber;
-  const isPaused = member.accountPausedAt != null;
+  const isPaused = member.accountPausedAt != null || member.billingStatus === "paused";
   const isCanceled = member.accountCanceledAt != null;
 
   // Access is based on persisted member state only. Clerk billing is synced on

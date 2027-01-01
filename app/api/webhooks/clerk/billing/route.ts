@@ -178,12 +178,15 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const isPaused =
+    existingMember?.accountPausedAt != null || existingMember?.billingStatus === "paused";
+
   await updateMemberBillingStatus({
     userId: payerId,
     isPaidSubscriber: effectiveIsPaidSubscriber,
     billingSubscriptionId,
     billingPlanId: planId ?? null,
-    billingStatus: nextBillingStatus,
+    billingStatus: isPaused ? "paused" : nextBillingStatus,
     billingPeriodEnd: effectivePeriodEnd,
     // billingCustomerId: optional (depends on webhook payload)
   });
