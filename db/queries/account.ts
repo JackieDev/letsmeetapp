@@ -11,12 +11,109 @@ import {
   messagesTable,
   notificationsTable,
 } from "@/db/schema";
+import { addDays, getPausedDaysBetween, getTrialEndsAt } from "@/lib/free-trial";
 
 export async function setMemberAccountPaused(userId: string, paused: boolean) {
   await db
     .update(membersTable)
-    .set({ accountPausedAt: paused ? new Date() : null })
+    .set(
+      paused
+        ? { accountPausedAt: new Date(), billingStatus: "paused" }
+        : { accountPausedAt: null }
+    )
     .where(eq(membersTable.userId, userId));
+}
+
+/** Pause the existing members row. Does not insert a new member. */
+export async function pauseMemberAccount(userId: string, now = new Date()) {
+  const [updated] = await db
+    .update(membersTable)
+    .set({
+      accountPausedAt: now,
+      billingStatus: "paused",
+    })
+    .where(eq(membersTable.userId, userId))
+    .returning();
+  return updated ?? null;
+}
+
+/**
+ * Resume a paused member account. Adds the paused days onto trialPausedDays
+ * and recalculates billingPeriodEnd from the stored period end or free-trial end.
+ */
+export async function resumeMemberAccount(userId: string, now = new Date()) {
+  const [member] = await db
+    .select()
+    .from(membersTable)
+    .where(eq(membersTable.userId, userId));
+
+  if (!member) return null;
+
+  const restoredBillingStatus = member.accountCanceledAt ? "canceled" : "active";
+
+  if (!member.accountPausedAt) {
+    const [updated] = await db
+      .update(membersTable)
+      .set({
+        accountPausedAt: null,
+        billingStatus:
+          member.billingStatus === "paused" ? restoredBillingStatus : member.billingStatus,
+      })
+      .where(eq(membersTable.userId, userId))
+      .returning();
+    return updated ?? member;
+  }
+
+  const pausedAt = new Date(member.accountPausedAt);
+  const pausedDays = getPausedDaysBetween(pausedAt, now);
+  const trialPausedDays = (member.trialPausedDays ?? 0) + pausedDays;
+
+  const existingBillingPeriodEnd = member.billingPeriodEnd
+    ? new Date(member.billingPeriodEnd)
+    : null;
+  const signedUpAt = member.signedUpAt ? new Date(member.signedUpAt) : null;
+
+  let billingPeriodEnd = existingBillingPeriodEnd;
+  if (pausedDays > 0) {
+    if (existingBillingPeriodEnd) {
+      billingPeriodEnd = addDays(existingBillingPeriodEnd, pausedDays);
+    } else if (signedUpAt) {
+      billingPeriodEnd = getTrialEndsAt(signedUpAt, trialPausedDays);
+    }
+  } else if (!existingBillingPeriodEnd && signedUpAt) {
+    billingPeriodEnd = getTrialEndsAt(signedUpAt, trialPausedDays);
+  }
+
+  const updates: {
+    accountPausedAt: null;
+    billingStatus: string;
+    trialPausedDays: number;
+    billingPeriodEnd: Date | null;
+    isPaidSubscriber?: boolean;
+  } = {
+    accountPausedAt: null,
+    billingStatus: restoredBillingStatus,
+    trialPausedDays,
+    billingPeriodEnd,
+  };
+
+  if (billingPeriodEnd && billingPeriodEnd > now && member.isPaidSubscriber) {
+    updates.isPaidSubscriber = true;
+  } else if (
+    pausedDays > 0 &&
+    existingBillingPeriodEnd &&
+    billingPeriodEnd &&
+    billingPeriodEnd > now
+  ) {
+    updates.isPaidSubscriber = true;
+  }
+
+  const [updated] = await db
+    .update(membersTable)
+    .set(updates)
+    .where(eq(membersTable.userId, userId))
+    .returning();
+  return updated ?? member;
 }
 
 export async function setMemberAccountCanceled(userId: string) {

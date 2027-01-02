@@ -23,7 +23,7 @@ export function getEmailConfigDiagnostic() {
     notes: [
       "Amplify secrets are available at build time; SSR needs them again at runtime.",
       "If resendApiKeyConfigured is false here, emails are skipped before Resend is called.",
-      "Grant the Amplify compute role ssm:GetParameter on arn:...:parameter/amplify/*.",
+      "Grant the Amplify compute role ssm:GetParameter and ssm:GetParametersByPath on arn:...:parameter/amplify/*.",
       "letsmeet.uk must be verified for sending in the Resend dashboard (SPF + DKIM).",
     ],
   };

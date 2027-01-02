@@ -2,6 +2,7 @@ import { clearMemberAccountClosure } from "@/db/queries/account";
 import { activateMemberSubscription, recordMemberBillingSetup } from "@/db/queries/billing";
 import { getUserHasActivePaidSubscriptionWithRetry } from "@/lib/clerk-billing";
 import { provisionMemberFromClerk } from "@/lib/provision-member";
+import { logServerError } from "@/lib/query-error";
 
 export type SyncMemberBillingResult =
   | { ok: true; userId: string }
@@ -43,7 +44,7 @@ export async function syncMemberBillingForUser(
 
     return { ok: false, error: "No active subscription found" };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to sync billing";
-    return { ok: false, error: message };
+    logServerError("syncMemberBilling", error);
+    return { ok: false, error: "Could not sync your billing account." };
   }
 }

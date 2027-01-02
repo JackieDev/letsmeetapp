@@ -41,10 +41,11 @@ export const membersTable = pgTable(
     billingCustomerId: varchar({ length: 255 }), // Clerk billing customer id (if available)
     billingSubscriptionId: varchar({ length: 255 }), // Clerk subscription id (top-level)
     billingPlanId: varchar({ length: 255 }), // The paid plan id we recognize
-    billingStatus: varchar({ length: 50 }), // e.g. active, past_due, canceled
+    billingStatus: varchar({ length: 50 }), // e.g. active, past_due, canceled, paused
     billingPeriodEnd: timestamp(), // When the current paid period ends (if known)
     isPaidSubscriber: boolean().default(false).notNull(),
     signedUpAt: timestamp(), // Clerk account creation; used for the 6-month free trial
+    trialPausedDays: integer().default(0).notNull(), // Paused days added onto the 6-month free trial
     accountPausedAt: timestamp(), // Set while the member has paused their account
     accountCanceledAt: timestamp(), // Set when the member cancels; paid access can continue until period end
   },

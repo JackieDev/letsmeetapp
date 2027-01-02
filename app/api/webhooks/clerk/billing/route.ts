@@ -1,6 +1,7 @@
-import { verifyWebhook } from "@clerk/backend/webhooks";
-import { NextResponse } from "next/server";
+import { verifyWebhook } from "@clerk/nextjs/webhooks";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateMemberBillingStatus } from "@/db/queries/billing";
+import { getMemberByUserId } from "@/db/queries/members";
 import {
   CLERK_BILLING_PLAN_ID,
   CLERK_BILLING_PLAN_SLUG,
@@ -28,7 +29,7 @@ function extractFirstAvailable(...values: Array<unknown>): string | null {
   return null;
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   // If billing isn't configured, just acknowledge webhooks.
   if (!isBillingPlanConfigured()) {
     return NextResponse.json({ received: true, ignored: true });
@@ -155,13 +156,38 @@ export async function POST(request: Request) {
   // Ensure we have a target row, then update subscription state.
   await provisionMemberFromClerk(payerId);
 
+  // Preserve an extended paid period (from paused days) if Clerk's original period ended first.
+  const existingMember = await getMemberByUserId(payerId);
+  const existingPeriodEnd = existingMember?.billingPeriodEnd
+    ? new Date(existingMember.billingPeriodEnd)
+    : null;
+  let effectivePeriodEnd = billingPeriodEnd;
+  let effectiveIsPaidSubscriber = nextIsPaidSubscriber;
+
+  if (
+    existingPeriodEnd &&
+    (!effectivePeriodEnd || existingPeriodEnd > effectivePeriodEnd) &&
+    (existingPeriodEnd > now || existingMember?.accountPausedAt != null)
+  ) {
+    effectivePeriodEnd = existingPeriodEnd;
+    if (
+      (eventType === "subscriptionItem.ended" || eventType === "subscriptionItem.canceled") &&
+      existingPeriodEnd > now
+    ) {
+      effectiveIsPaidSubscriber = true;
+    }
+  }
+
+  const isPaused =
+    existingMember?.accountPausedAt != null || existingMember?.billingStatus === "paused";
+
   await updateMemberBillingStatus({
     userId: payerId,
-    isPaidSubscriber: nextIsPaidSubscriber,
+    isPaidSubscriber: effectiveIsPaidSubscriber,
     billingSubscriptionId,
     billingPlanId: planId ?? null,
-    billingStatus: nextBillingStatus,
-    billingPeriodEnd,
+    billingStatus: isPaused ? "paused" : nextBillingStatus,
+    billingPeriodEnd: effectivePeriodEnd,
     // billingCustomerId: optional (depends on webhook payload)
   });
 

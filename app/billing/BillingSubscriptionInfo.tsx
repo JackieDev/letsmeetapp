@@ -61,12 +61,19 @@ export function BillingSubscriptionInfo({ billingStatus, billingPeriodEnd }: Pro
     "Annual subscription";
 
   const status = paidItem?.status ?? billingStatus ?? "active";
-  const periodEnd =
-    formatPeriodEnd(
-      paidItem?.periodEnd
-        ? String(paidItem.periodEnd)
-        : billingPeriodEnd
-    ) ?? null;
+  const clerkPeriodEndDate = paidItem?.periodEnd ? new Date(String(paidItem.periodEnd)) : null;
+  const dbPeriodEndDate = billingPeriodEnd ? new Date(billingPeriodEnd) : null;
+  const validClerkPeriodEnd =
+    clerkPeriodEndDate && !Number.isNaN(clerkPeriodEndDate.getTime()) ? clerkPeriodEndDate : null;
+  const validDbPeriodEnd =
+    dbPeriodEndDate && !Number.isNaN(dbPeriodEndDate.getTime()) ? dbPeriodEndDate : null;
+  const effectivePeriodEnd =
+    validClerkPeriodEnd && validDbPeriodEnd
+      ? validDbPeriodEnd > validClerkPeriodEnd
+        ? validDbPeriodEnd
+        : validClerkPeriodEnd
+      : validDbPeriodEnd ?? validClerkPeriodEnd;
+  const periodEnd = effectivePeriodEnd ? formatPeriodEnd(effectivePeriodEnd.toISOString()) : null;
 
   if (isLoading) {
     return (

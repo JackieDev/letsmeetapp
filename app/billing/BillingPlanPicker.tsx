@@ -1,6 +1,6 @@
 "use client";
 
-import { SignedIn, SignedOut } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import { CheckoutButton, usePlans } from "@clerk/nextjs/experimental";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -130,7 +130,7 @@ export function BillingPlanPicker() {
               </span>
             </p>
             <div className="mt-6">
-              <SignedIn>
+              <Show when="signed-in">
                 <CheckoutButton
                   for="user"
                   planId={plan.id}
@@ -157,12 +157,12 @@ export function BillingPlanPicker() {
                     Subscribe to {plan.name}
                   </button>
                 </CheckoutButton>
-              </SignedIn>
-              <SignedOut>
+              </Show>
+              <Show when="signed-out">
                 <Link href="/" className={subscribeButtonClassName}>
                   Sign in to subscribe
                 </Link>
-              </SignedOut>
+              </Show>
             </div>
           </li>
         );

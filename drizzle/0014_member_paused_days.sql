@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN IF NOT EXISTS "trialPausedDays" integer DEFAULT 0 NOT NULL;

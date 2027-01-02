@@ -144,8 +144,8 @@ export function AccountActions({
               Turn off access right away and keep your profile, groups, and messages. A paid subscription
               will not renew.
               {isInFreeTrial
-                ? " Your free trial keeps counting while the account is paused."
-                : " Resume before the current period ends to use the time you already paid for."}
+                ? " When you resume, the number of days you were paused will be added onto the end of your 6-month free trial."
+                : " When you resume, the number of days you were paused will be added onto the end of your current paid subscription year."}
             </p>
             <div>
               <Button type="button" variant="outline" disabled={isPending} onClick={() => setDialog("pause")}>

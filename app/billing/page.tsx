@@ -72,6 +72,8 @@ function BillingPageContent({
         <BillingTrialStatus trialEndsAt={trialEndsAt} />
       ) : null}
 
+      <BillingCheckout showPlanPicker={showPlanPicker} />
+
       {isSignedIn ? (
         <AccountActions
           isPaused={isPaused}
@@ -81,8 +83,6 @@ function BillingPageContent({
           billingPeriodEnd={billingPeriodEnd}
         />
       ) : null}
-
-      <BillingCheckout showPlanPicker={showPlanPicker} />
     </div>
   );
 }
